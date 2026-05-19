@@ -1,0 +1,31 @@
+# v3 Hybrid — best-per-pair strategy assignment.
+#
+# Per-pair winners from the 2-year backtest comparison:
+#   EUR_USD : Bollinger  (+$2,164)  vs S&D-v2C (-$1,134) and Donchian (+$1,197)
+#   GBP_USD : Donchian   (+$4,511)  vs S&D-v2C (+$1,694) and BB (-$5,818)
+#   EUR_GBP : Bollinger  (+$17,975) vs S&D-v2C (-$1,988) and Donchian (-$81)
+#
+# Logic:
+#   - EUR_GBP and EUR_USD are mean-reverting on M30 → Bollinger Band reversion.
+#   - GBP_USD trends/breaks out → Donchian channel breakout.
+
+defaults:
+  strategy_type: bollinger_bands
+  bb_period: 20
+  bb_std: 2.0
+  atr_period: 14
+  atr_sl_mult: 1.5
+  min_tp_atr_mult: 1.0
+  cooldown_bars: 5
+
+per_pair:
+  EUR_USD:
+    strategy_type: bollinger_bands
+  EUR_GBP:
+    strategy_type: bollinger_bands
+  GBP_USD:
+    strategy_type: donchian
+    channel_period: 20
+    risk_reward_ratio: 2.0
+    buffer_pips: 1.0
+    cooldown_bars: 5

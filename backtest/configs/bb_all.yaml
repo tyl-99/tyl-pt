@@ -1,0 +1,13 @@
+# Bollinger Band mean-reversion on all 3 pairs.
+defaults:
+  strategy_type: bollinger_bands
+  bb_period: 20
+  bb_std: 2.0
+  atr_period: 14
+  atr_sl_mult: 1.5
+  min_tp_atr_mult: 1.0
+  cooldown_bars: 5
+per_pair:
+  EUR_USD: {}
+  GBP_USD: {}
+  EUR_GBP: {}

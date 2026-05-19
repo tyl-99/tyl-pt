@@ -1,0 +1,14 @@
+defaults:
+  strategy_type: fibonacci
+  lookback: 50
+  retrace_levels: [0.382, 0.5, 0.618]
+  tolerance_atr: 0.3
+  sl_buffer_atr: 0.5
+  rr_ratio: 2.0
+  atr_period: 14
+  min_swing_atr: 2.0
+  cooldown_bars: 10
+per_pair:
+  EUR_USD: {}
+  GBP_USD: {}
+  EUR_GBP: {}

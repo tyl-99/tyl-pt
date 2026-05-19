@@ -1,0 +1,13 @@
+defaults:
+  strategy_type: rsi
+  rsi_period: 14
+  oversold: 30.0
+  overbought: 70.0
+  atr_period: 14
+  atr_sl_mult: 1.5
+  rr_ratio: 1.5
+  cooldown_bars: 5
+per_pair:
+  EUR_USD: {}
+  GBP_USD: {}
+  EUR_GBP: {}

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Backtest runs</title>
+<style>
+  :root { --bg:#0e1117; --panel:#161b22; --border:#2a2e35; --text:#e8e8e8; --muted:#8b95a5; --green:#26a69a; --red:#ef5350; --blue:#4d9eff; }
+  body { margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .container { max-width: 1600px; margin: 0 auto; }
+  h1 { font-size:22px; margin:0 0 4px 0; font-weight:600; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .meta code { background: var(--panel); padding: 1px 6px; border-radius: 3px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { color: var(--muted); font-weight: 500; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; user-select: none; cursor: pointer; position: sticky; top: 0; background: var(--panel); }
+  thead th::after { content: ' ⇅'; color: #444; font-size: 10px; }
+  thead th.sort-asc::after { content: ' ▲'; color: var(--blue); }
+  thead th.sort-desc::after { content: ' ▼'; color: var(--blue); }
+  tbody td { padding: 8px 12px; border-bottom: 1px solid #1c2128; white-space: nowrap; }
+  tbody tr:hover { background: #1c2128; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.dim { color: var(--muted); }
+  td a { color: var(--blue); text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .badge { display: inline-block; background: var(--blue); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 8px; margin-left: 4px; }
+  .latest { display: inline-block; background: var(--green); color: #0e1117; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; margin-left: 6px; letter-spacing: 0.3px; }
+  tr.row-latest td:first-child { border-left: 3px solid var(--green); padding-left: 9px; }
+
+  .legend { color: var(--muted); font-size: 11px; margin-top: 16px; }
+  .legend code { background: var(--panel); padding: 1px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Backtest runs</h1>
+<div class="meta">
+  __RUN_COUNT__ runs · sorted newest-first · the top row is your most recent run
+  (<span class="latest">LATEST</span>) ·
+  click a run name to open its dashboard ·
+  badge <span class="badge">N</span> = N strategy overrides ·
+  index regenerated __GENERATED_AT__
+</div>
+
+<div class="panel">
+<table id="runs">
+  <thead>
+    <tr>
+      <th data-key="run_name">Run</th>
+      <th data-key="created">Created</th>
+      <th data-key="pairs">Pairs</th>
+      <th data-key="dates">Backtest dates</th>
+      <th data-key="rr">R:R</th>
+      <th data-key="sl_buf">SL buf</th>
+      <th data-key="rsi">RSI</th>
+      <th data-key="zone_w">Zone W</th>
+      <th data-key="vol">Vol</th>
+      <th data-key="sess">Sess</th>
+      <th data-key="trades">Trades</th>
+      <th data-key="win_rate">WR</th>
+      <th data-key="pl">P&amp;L</th>
+      <th data-key="return">Return</th>
+      <th data-key="max_dd">Max DD</th>
+      <th data-key="sharpe">Sharpe</th>
+      <th data-key="pf">PF</th>
+    </tr>
+  </thead>
+  <tbody>__TABLE_ROWS__</tbody>
+</table>
+</div>
+
+<div class="legend">
+  <strong>Reading the table:</strong>
+  R:R = risk-reward ratio · SL buf = SL pips past zone · RSI = oversold/overbought · Zone W = max zone width pips ·
+  Vol = volume filter on/off · Sess = session-hours filter on/off ·
+  PF = profit factor (gross win / gross loss; &gt;1 profitable).
+  Click any column header to sort. Click a run name to open its dashboard.
+</div>
+
+</div>
+
+<script>
+// Simple sortable-table: click header to toggle sort. Numeric columns sort numerically.
+(function() {
+  const table = document.getElementById('runs');
+  const tbody = table.tBodies[0];
+  const headers = table.querySelectorAll('thead th');
+  let sortKey = null;
+  let sortAsc = true;
+
+  function getCellValue(row, idx) {
+    const cell = row.cells[idx];
+    if (!cell) return '';
+    const text = cell.textContent.trim();
+    // Try to parse currency, percent, R, multiplier, plain number.
+    const m = text.match(/-?[\d,.]+/);
+    if (m) {
+      const n = parseFloat(m[0].replace(/,/g, ''));
+      if (!isNaN(n)) return text.startsWith('-') ? -Math.abs(n) : n;
+    }
+    return text.toLowerCase();
+  }
+
+  headers.forEach((th, idx) => th.addEventListener('click', () => {
+    const key = th.dataset.key;
+    if (sortKey === key) { sortAsc = !sortAsc; } else { sortKey = key; sortAsc = true; }
+    headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+    th.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+    const rows = Array.from(tbody.rows);
+    rows.sort((a, b) => {
+      const va = getCellValue(a, idx);
+      const vb = getCellValue(b, idx);
+      if (va < vb) return sortAsc ? -1 : 1;
+      if (va > vb) return sortAsc ? 1 : -1;
+      return 0;
+    });
+    rows.forEach(r => tbody.appendChild(r));
+  }));
+})();
+</script>
+</body>
+</html>

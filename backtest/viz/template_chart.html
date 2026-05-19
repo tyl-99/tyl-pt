@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>__PAIR__ backtest chart</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0e1117; color: #e8e8e8; }
+  .header { padding: 16px 24px; border-bottom: 1px solid #2a2e35; display: flex; align-items: baseline; gap: 16px; }
+  .header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  .header .meta { color: #8b95a5; font-size: 13px; }
+  .header .back { margin-left: auto; }
+  .header .back a { color: #4d9eff; text-decoration: none; font-size: 13px; }
+  .stats { padding: 12px 24px; color: #c8d0db; font-size: 13px; }
+  .stats span { margin-right: 24px; }
+  .stats b { color: #fff; font-weight: 500; }
+  .controls { padding: 0 24px 12px; display: flex; gap: 16px; align-items: center; font-size: 13px; color: #8b95a5; }
+  .controls label { cursor: pointer; user-select: none; }
+  .controls input[type=checkbox] { vertical-align: middle; }
+  .chart-wrap { padding: 0 24px 12px; position: relative; }
+  #chart { width: 100%; height: 78vh; }
+  #overlay { position: absolute; top: 0; left: 24px; z-index: 5; pointer-events: none; }
+  #tooltip {
+    position: absolute; pointer-events: none; background: #161b22; border: 1px solid #2a2e35;
+    border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #e8e8e8;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5); display: none; min-width: 180px; z-index: 10;
+  }
+  #tooltip .row { display: flex; justify-content: space-between; gap: 12px; line-height: 1.5; }
+  #tooltip .row .k { color: #8b95a5; }
+  #tooltip .pos { color: #26a69a; }
+  #tooltip .neg { color: #ef5350; }
+  .legend { padding: 8px 24px; color: #8b95a5; font-size: 12px; display: flex; gap: 24px; }
+  .legend .swatch { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 6px; border-radius: 2px; opacity: 0.6; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>__PAIR__</h1>
+  <div class="meta">__GRANULARITY__ &middot; __DATE_RANGE__</div>
+  <div class="back"><a href="report.html">&larr; back to dashboard</a></div>
+</div>
+
+<div class="stats">
+  <span>Trades: <b>__N_TRADES__</b></span>
+  <span>Wins: <b>__N_WINS__</b></span>
+  <span>Win rate: <b>__WIN_RATE__</b></span>
+  <span>P&amp;L: <b>__PL__</b></span>
+  <span>Max DD: <b>__MAX_DD__</b></span>
+  <span>Avg R: <b>__AVG_R__</b></span>
+</div>
+
+<div class="controls">
+  <label><input type="checkbox" id="show-wins" checked> Show wins</label>
+  <label><input type="checkbox" id="show-losses" checked> Show losses</label>
+  <label><input type="checkbox" id="show-arrows" checked> Entry arrows</label>
+  <label><input type="checkbox" id="show-boxes" checked> Trade boxes</label>
+  <span style="margin-left: auto; font-style: italic;">Hover any box for trade details</span>
+</div>
+
+<div class="chart-wrap" id="chart-wrap">
+  <div id="chart"></div>
+  <canvas id="overlay"></canvas>
+  <div id="tooltip"></div>
+</div>
+
+<div class="legend">
+  <span><span class="swatch" style="background:#26a69a"></span>Winning trade (TP hit)</span>
+  <span><span class="swatch" style="background:#ef5350"></span>Losing trade (SL hit)</span>
+  <span>&#9650; BUY entry &nbsp; &#9660; SELL entry</span>
+</div>
+
+<script>
+const CANDLES = __CANDLES_JSON__;
+const TRADES = __TRADES_JSON__;
+
+const chartEl = document.getElementById('chart');
+const chart = LightweightCharts.createChart(chartEl, {
+  layout: { background: { color: '#0e1117' }, textColor: '#c8d0db' },
+  grid:   { vertLines: { color: '#1c2128' }, horzLines: { color: '#1c2128' } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2e35', minBarSpacing: 0.02 },
+  rightPriceScale: { borderColor: '#2a2e35' },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  autoSize: true,
+});
+
+const candleSeries = chart.addCandlestickSeries({
+  upColor: '#26a69a', downColor: '#ef5350',
+  wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+  borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+});
+candleSeries.setData(CANDLES);
+// Default view: last ~2000 bars (≈40 days on M30) so trade boxes are readable.
+// User can scroll/zoom back to see older trades; minBarSpacing is set tiny so
+// zooming out to the full 2-year span is possible.
+if (CANDLES.length > 0) {
+  const tail = Math.min(2000, CANDLES.length);
+  chart.timeScale().setVisibleLogicalRange({
+    from: CANDLES.length - tail,
+    to:   CANDLES.length - 1,
+  });
+}
+
+// --- Entry markers (no text — just colored arrows) ---
+function rebuildMarkers() {
+  const showArrows = document.getElementById('show-arrows').checked;
+  const showWins = document.getElementById('show-wins').checked;
+  const showLosses = document.getElementById('show-losses').checked;
+  if (!showArrows) { candleSeries.setMarkers([]); return; }
+  const markers = [];
+  for (const t of TRADES) {
+    const isWin = t.exit_reason === 'tp';
+    if (isWin && !showWins) continue;
+    if (!isWin && !showLosses) continue;
+    markers.push({
+      time: t.entry_time,
+      position: t.side === 'BUY' ? 'belowBar' : 'aboveBar',
+      color: t.side === 'BUY' ? '#26a69a' : '#ef5350',
+      shape: t.side === 'BUY' ? 'arrowUp' : 'arrowDown',
+    });
+  }
+  markers.sort((a, b) => a.time - b.time);
+  candleSeries.setMarkers(markers);
+}
+
+// --- Trade box overlay (canvas) ---
+const overlayCanvas = document.getElementById('overlay');
+const tooltip = document.getElementById('tooltip');
+const ctx = overlayCanvas.getContext('2d');
+
+function resizeOverlay() {
+  const rect = chartEl.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  overlayCanvas.style.width = rect.width + 'px';
+  overlayCanvas.style.height = rect.height + 'px';
+  overlayCanvas.width = rect.width * dpr;
+  overlayCanvas.height = rect.height * dpr;
+  overlayCanvas.style.left = chartEl.offsetLeft + 'px';
+  overlayCanvas.style.top = chartEl.offsetTop + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+let visibleBoxes = [];  // {x, y, w, h, trade} for hit-testing
+
+function drawBoxes() {
+  resizeOverlay();
+  ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  visibleBoxes = [];
+  if (!document.getElementById('show-boxes').checked) return;
+
+  const showWins = document.getElementById('show-wins').checked;
+  const showLosses = document.getElementById('show-losses').checked;
+  const W = overlayCanvas.clientWidth;
+  const H = overlayCanvas.clientHeight;
+
+  for (const t of TRADES) {
+    if (!t.exit_time) continue;
+    const isWin = t.exit_reason === 'tp';
+    if (isWin && !showWins) continue;
+    if (!isWin && !showLosses) continue;
+
+    const x1 = chart.timeScale().timeToCoordinate(t.entry_time);
+    const x2 = chart.timeScale().timeToCoordinate(t.exit_time);
+    const yTop = candleSeries.priceToCoordinate(Math.max(t.stop_loss, t.take_profit));
+    const yBot = candleSeries.priceToCoordinate(Math.min(t.stop_loss, t.take_profit));
+    const yEntry = candleSeries.priceToCoordinate(t.entry_price);
+
+    if (x1 == null || x2 == null || yTop == null || yBot == null) continue;
+    // Skip boxes entirely outside the visible area.
+    if (x2 < 0 || x1 > W || yTop > H || yBot < 0) continue;
+
+    const x = Math.min(x1, x2);
+    const w = Math.max(2, Math.abs(x2 - x1));
+    const y = yTop;
+    const h = Math.max(2, yBot - yTop);
+
+    // Fill (low alpha so overlapping trades remain readable).
+    ctx.fillStyle = isWin ? 'rgba(38, 166, 154, 0.30)' : 'rgba(239, 83, 80, 0.30)';
+    ctx.fillRect(x, y, w, h);
+
+    // Border.
+    ctx.strokeStyle = isWin ? 'rgba(38, 166, 154, 0.85)' : 'rgba(239, 83, 80, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    // Entry-price line (thin, white).
+    if (yEntry != null) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(x, Math.round(yEntry) + 0.5);
+      ctx.lineTo(x + w, Math.round(yEntry) + 0.5);
+      ctx.stroke();
+    }
+
+    visibleBoxes.push({ x, y, w, h, trade: t });
+  }
+}
+
+function fmt(x, d = 5) { return x == null ? '-' : Number(x).toFixed(d); }
+function showTooltip(t, clientX, clientY) {
+  const pl = t.pips * 0; // placeholder; trade payload doesn't include $ amount
+  const sideClass = t.side === 'BUY' ? 'pos' : 'neg';
+  const rClass = t.r_multiple >= 0 ? 'pos' : 'neg';
+  const exitClass = t.exit_reason === 'tp' ? 'pos' : 'neg';
+  tooltip.innerHTML =
+    '<div class="row"><span class="k">Side</span><span class="' + sideClass + '">' + t.side + '</span></div>' +
+    '<div class="row"><span class="k">Entry</span><span>' + fmt(t.entry_price) + '</span></div>' +
+    '<div class="row"><span class="k">Stop</span><span>' + fmt(t.stop_loss) + '</span></div>' +
+    '<div class="row"><span class="k">Target</span><span>' + fmt(t.take_profit) + '</span></div>' +
+    '<div class="row"><span class="k">Exit</span><span class="' + exitClass + '">' +
+      fmt(t.exit_price) + ' (' + (t.exit_reason || '?').toUpperCase() + ')</span></div>' +
+    '<div class="row"><span class="k">Pips</span><span class="' + rClass + '">' + t.pips.toFixed(1) + '</span></div>' +
+    '<div class="row"><span class="k">R</span><span class="' + rClass + '">' + t.r_multiple.toFixed(2) + '</span></div>';
+  const wrap = document.getElementById('chart-wrap').getBoundingClientRect();
+  const tw = 200;
+  let left = clientX - wrap.left + 12;
+  if (left + tw > wrap.width) left = clientX - wrap.left - tw - 12;
+  tooltip.style.left = left + 'px';
+  tooltip.style.top  = (clientY - wrap.top + 12) + 'px';
+  tooltip.style.display = 'block';
+}
+function hideTooltip() { tooltip.style.display = 'none'; }
+
+// Overlay is pointer-events:none so chart receives wheel/drag/click normally.
+// We use the chart's own crosshair-move subscription to hit-test trade boxes.
+let _lastClientPos = { x: 0, y: 0 };
+chartEl.addEventListener('mousemove', (e) => { _lastClientPos = { x: e.clientX, y: e.clientY }; });
+
+chart.subscribeCrosshairMove((param) => {
+  if (!param || !param.point) { hideTooltip(); return; }
+  const mx = param.point.x;
+  const my = param.point.y;
+  // Hit-test top-most box (later in array = drawn last = on top).
+  for (let i = visibleBoxes.length - 1; i >= 0; i--) {
+    const b = visibleBoxes[i];
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      showTooltip(b.trade, _lastClientPos.x, _lastClientPos.y);
+      return;
+    }
+  }
+  hideTooltip();
+});
+
+chart.timeScale().subscribeVisibleTimeRangeChange(drawBoxes);
+new ResizeObserver(drawBoxes).observe(chartEl);
+window.addEventListener('resize', drawBoxes);
+
+document.querySelectorAll('#show-wins, #show-losses, #show-arrows, #show-boxes')
+  .forEach(el => el.addEventListener('change', () => { rebuildMarkers(); drawBoxes(); }));
+
+rebuildMarkers();
+// Several deferred redraws to catch the post-fitContent state.
+requestAnimationFrame(drawBoxes);
+setTimeout(drawBoxes, 100);
+setTimeout(drawBoxes, 500);
+</script>
+</body>
+</html>

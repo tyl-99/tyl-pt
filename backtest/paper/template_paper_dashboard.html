@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="refresh" content="60">
+<title>Paper trading · __RUN_NAME__</title>
+<style>
+  :root { --bg:#0e1117; --panel:#161b22; --border:#2a2e35; --text:#e8e8e8; --muted:#8b95a5; --green:#26a69a; --red:#ef5350; --blue:#4d9eff; --amber:#f0b96d; }
+  body { margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .container { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px 0; font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .meta span { margin-right: 16px; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; background: var(--green); border-radius: 50%; margin-right: 6px; animation: blink 2s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .card .value { font-size: 22px; font-weight: 600; line-height: 1.1; }
+  .card .sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .dim { color: var(--muted); }
+
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 10px 0; font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { color: var(--muted); font-weight: 500; text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 7px 12px; border-bottom: 1px solid #1c2128; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .footer { color: var(--muted); font-size: 11px; margin-top: 16px; text-align: center; }
+  .footer code { background: var(--panel); padding: 1px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1><span class="live-dot"></span>Paper trading · __RUN_NAME__</h1>
+<div class="meta">
+  <span>Started <strong style="color:#e8e8e8;">__STARTED_AT__</strong></span>
+  <span>Last tick <strong style="color:#e8e8e8;">__LAST_TICK_REL__</strong> (<span title="__LAST_TICK_ABS__">__LAST_TICK_ABS__</span>)</span>
+  <span>Tick <strong style="color:#e8e8e8;">#__TICK_COUNT__</strong></span>
+  <span>Pairs <strong style="color:#e8e8e8;">__PAIRS__</strong></span>
+  <span>Page auto-refreshes every 60s</span>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">Starting</div>
+    <div class="value">$__STARTING_EQUITY__</div>
+  </div>
+  <div class="card">
+    <div class="label">Current equity</div>
+    <div class="value __TOTAL_PL_CLASS__">$__CURRENT_EQUITY__</div>
+    <div class="sub __RETURN_CLASS__">__RETURN_PCT__ from start</div>
+  </div>
+  <div class="card">
+    <div class="label">Closed P&amp;L</div>
+    <div class="value __TOTAL_PL_CLASS__">__TOTAL_PL__</div>
+    <div class="sub">__N_TRADES__ trades · WR __WIN_RATE__</div>
+  </div>
+  <div class="card">
+    <div class="label">Open positions</div>
+    <div class="value">__N_OPEN__</div>
+    <div class="sub">unrealized below</div>
+  </div>
+  <div class="card">
+    <div class="label">Pending orders</div>
+    <div class="value">__N_PENDING__</div>
+    <div class="sub">limits / stops</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Open positions</h2>
+  <table>
+    <thead>
+      <tr><th>Pair</th><th>Side</th><th class="num">Lots</th><th class="num">Entry</th><th class="num">SL</th><th class="num">TP</th><th class="num">Unrealized pips</th><th class="num">Unrealized $</th></tr>
+    </thead>
+    <tbody>__OPEN_POSITIONS_ROWS__</tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>Pending orders</h2>
+  <table>
+    <thead>
+      <tr><th>Pair</th><th>Type</th><th class="num">Entry</th><th class="num">SL</th><th class="num">TP</th><th>Expires</th></tr>
+    </thead>
+    <tbody>__PENDING_ROWS__</tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>Last decision per pair</h2>
+  <table>
+    <thead>
+      <tr><th>Bar time</th><th>Pair</th><th>Decision</th><th>Details</th></tr>
+    </thead>
+    <tbody>__DECISIONS_ROWS__</tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>Recent closed trades</h2>
+  <table>
+    <thead>
+      <tr><th>Entry time</th><th>Pair</th><th>Side</th><th class="num">Entry</th><th class="num">Exit</th><th class="num">Pips</th><th class="num">P&amp;L</th></tr>
+    </thead>
+    <tbody>__TRADES_ROWS__</tbody>
+  </table>
+</div>
+
+<div class="footer">
+  Page regenerated by the agent at <code>__GENERATED_AT__</code>.
+  Backed by <code>state.json</code> + <code>trades.csv</code> + <code>equity.csv</code> in the same folder.
+</div>
+
+</div>
+</body>
+</html>

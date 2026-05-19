@@ -1,0 +1,21 @@
+# v4 — the spread-survivable winner.
+#
+# After applying realistic OANDA practice spreads (EUR_USD 0.6p, GBP_USD 0.9p,
+# EUR_GBP 1.5p) to the v3 hybrid backtest:
+#   - Bollinger Bands strategies got destroyed by their high trade count.
+#   - Donchian survived because it trades less.
+#   - EUR_GBP was unprofitable under every strategy after spreads.
+#
+# v4 is the boring, conservative, REAL strategy: Donchian on the two pairs
+# that survive spreads. Drop EUR_GBP entirely.
+
+defaults:
+  strategy_type: donchian
+  channel_period: 20
+  risk_reward_ratio: 2.0
+  buffer_pips: 1.0
+  cooldown_bars: 5
+
+per_pair:
+  EUR_USD: {}
+  GBP_USD: {}

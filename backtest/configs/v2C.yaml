@@ -1,0 +1,31 @@
+# Strategy v2C — per-pair tuning + session-hours filter
+#
+# Precedence (lowest -> highest):
+#   1. strategy class hard defaults
+#   2. yaml `defaults:` block (this file)
+#   3. CLI flags (--sl-buffer ..., --rr ..., etc.)
+#   4. yaml `per_pair[pair]:` block (this file)
+#
+# Rationale (from .discussions/2026-05-12_strategy_tuning_proposal.md):
+#   - sl_buffer=12 clears median bar range for EUR_USD (7.6 pips) and
+#     GBP_USD (9.5 pips), cutting same-bar SL deaths from 33% to ~7%.
+#   - rr=2.0 gives multi-bar wins room to express (breakeven WR 33%).
+#   - zone_width_max=35 allows wider, structurally-stronger bases.
+#   - ema_periods=[50] requires entries align with the M30 trend.
+#   - session-hours filter restricts to London/NY high-liquidity windows.
+#   - EUR_GBP override: median bar is only 4.1 pips, so 12-pip SL is oversized
+#     for its volatility. Halve it to 6 pips. Zone width left at the default 35
+#     because zone width is structural, not bar-scale (per Round 2 reviewer).
+
+defaults:
+  sl_buffer_pips: 12
+  risk_reward_ratio: 2.0
+  zone_width_max_pips: 35
+  ema_periods: [50]
+  enable_session_hours_filter: true
+
+per_pair:
+  EUR_USD: {}     # inherits all defaults
+  GBP_USD: {}     # inherits all defaults
+  EUR_GBP:
+    sl_buffer_pips: 6   # scaled to EUR_GBP's smaller pip range

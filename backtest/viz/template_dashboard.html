@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Backtest Report __RUN_ID__</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b22;
+    --border: #2a2e35;
+    --text: #e8e8e8;
+    --muted: #8b95a5;
+    --green: #26a69a;
+    --red: #ef5350;
+    --blue: #4d9eff;
+  }
+  body { margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  .container { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px 0; font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .meta span { margin-right: 16px; }
+
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .card .value { font-size: 24px; font-weight: 600; line-height: 1.1; }
+  .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+
+  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .panel h2 { margin: 0 0 12px 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+  .chart-host { width: 100%; height: 280px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table th { color: var(--muted); font-weight: 500; text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  table tr:last-child td { border-bottom: none; }
+  table a { color: var(--blue); text-decoration: none; font-size: 12px; }
+  table a:hover { text-decoration: underline; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .tables { display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px; }
+
+  .footer { color: var(--muted); font-size: 11px; margin-top: 24px; text-align: center; }
+  .footer code { background: var(--panel); padding: 1px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Backtest Report</h1>
+<div class="meta">
+  <span>__RUN_ID__</span>
+  <span>Pairs: __PAIRS__</span>
+  <span>__GRANULARITY__</span>
+  <span>__DATE_RANGE__</span>
+  <span>Starting equity: $__STARTING_EQUITY__</span>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">Total P&amp;L</div>
+    <div class="value __PL_CLASS__">__PL__</div>
+    <div class="sub">__TOTAL_RETURN__</div>
+  </div>
+  <div class="card">
+    <div class="label">Win Rate</div>
+    <div class="value">__WIN_RATE__</div>
+    <div class="sub">__N_WINS__ / __N_TRADES__</div>
+  </div>
+  <div class="card">
+    <div class="label">Max Drawdown</div>
+    <div class="value neg">__MAX_DD__</div>
+    <div class="sub">__MAX_DD_PCT__</div>
+  </div>
+  <div class="card">
+    <div class="label">Sharpe</div>
+    <div class="value __SHARPE_CLASS__">__SHARPE__</div>
+    <div class="sub">annualized</div>
+  </div>
+  <div class="card">
+    <div class="label">Profit Factor</div>
+    <div class="value __PF_CLASS__">__PROFIT_FACTOR__</div>
+    <div class="sub">gross win / gross loss</div>
+  </div>
+</div>
+
+<div class="charts">
+  <div class="panel">
+    <h2>Equity curve</h2>
+    <div id="equity-chart" class="chart-host"></div>
+  </div>
+  <div class="panel">
+    <h2>R-multiple distribution</h2>
+    <canvas id="rhist" width="400" height="280" style="width:100%;height:280px;"></canvas>
+  </div>
+</div>
+
+<div class="tables">
+  <div class="panel">
+    <h2>Per-pair breakdown</h2>
+    <table id="pair-table">
+      <thead>
+        <tr><th>Pair</th><th class="num">Trades</th><th class="num">Win Rate</th><th class="num">P&amp;L</th><th class="num">Max DD</th><th class="num">Avg R</th><th></th></tr>
+      </thead>
+      <tbody>__PAIR_ROWS__</tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <h2>Top + worst trades (by R)</h2>
+    <table id="extreme-table">
+      <thead>
+        <tr><th>When</th><th>Pair</th><th>Side</th><th class="num">R</th><th class="num">$</th></tr>
+      </thead>
+      <tbody>__EXTREME_ROWS__</tbody>
+    </table>
+  </div>
+</div>
+
+<div class="footer">
+  Generated __GENERATED_AT__ &middot;
+  same-bar exits: __SAME_BAR_EXITS__ &middot;
+  caveats: fills checked at bar granularity (overstates fill rate); expiration_bars=__EXPIRATION_BARS__; SL-first on same-bar SL+TP; weekend gap pending orders cancelled.
+</div>
+
+</div>
+
+<script>
+const EQUITY = __EQUITY_JSON__;
+const R_VALUES = __R_VALUES_JSON__;
+
+(function drawEquity() {
+  const chart = LightweightCharts.createChart(document.getElementById('equity-chart'), {
+    layout: { background: { color: '#161b22' }, textColor: '#c8d0db' },
+    grid:   { vertLines: { color: '#21262d' }, horzLines: { color: '#21262d' } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2e35' },
+    rightPriceScale: { borderColor: '#2a2e35' },
+    autoSize: true,
+  });
+  const series = chart.addAreaSeries({
+    lineColor: '#4d9eff',
+    topColor: 'rgba(77, 158, 255, 0.4)',
+    bottomColor: 'rgba(77, 158, 255, 0.02)',
+    lineWidth: 2,
+  });
+  series.setData(EQUITY);
+  chart.timeScale().fitContent();
+})();
+
+(function drawHist() {
+  const ctx = document.getElementById('rhist').getContext('2d');
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(0, 0, W, H);
+
+  if (R_VALUES.length === 0) return;
+
+  const bins = 20;
+  const minR = Math.min(...R_VALUES);
+  const maxR = Math.max(...R_VALUES);
+  const lo = Math.floor(minR), hi = Math.ceil(maxR);
+  const range = hi - lo || 1;
+  const step = range / bins;
+  const counts = new Array(bins).fill(0);
+  for (const r of R_VALUES) {
+    let idx = Math.floor((r - lo) / step);
+    if (idx === bins) idx = bins - 1;
+    counts[idx]++;
+  }
+  const maxCount = Math.max(...counts) || 1;
+
+  const padL = 40, padR = 12, padT = 12, padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const bw = plotW / bins;
+
+  // zero-line
+  const zeroFrac = (0 - lo) / range;
+  const zeroX = padL + plotW * zeroFrac;
+  ctx.strokeStyle = '#444a52'; ctx.beginPath();
+  ctx.moveTo(zeroX, padT); ctx.lineTo(zeroX, padT + plotH); ctx.stroke();
+
+  // bars
+  for (let i = 0; i < bins; i++) {
+    const binLo = lo + i * step;
+    const binHi = binLo + step;
+    const binMid = (binLo + binHi) / 2;
+    const h = (counts[i] / maxCount) * plotH;
+    const x = padL + i * bw;
+    const y = padT + plotH - h;
+    ctx.fillStyle = binMid >= 0 ? '#26a69a' : '#ef5350';
+    ctx.fillRect(x + 1, y, bw - 2, h);
+  }
+
+  // axes
+  ctx.fillStyle = '#8b95a5';
+  ctx.font = '11px -apple-system, sans-serif';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i <= 4; i++) {
+    const r = lo + (range * i / 4);
+    const x = padL + (plotW * i / 4);
+    ctx.fillText(r.toFixed(1) + 'R', x - 12, padT + plotH + 6);
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const v = Math.round(maxCount * (1 - i / 4));
+    const y = padT + plotH * i / 4;
+    ctx.fillText(String(v), padL - 6, y);
+  }
+})();
+</script>
+</body>
+</html>

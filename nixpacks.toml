@@ -1,0 +1,15 @@
+# Nixpacks config for the paper-trading agent (separate from API/).
+# Locks Python version so pyarrow/pandas wheels resolve cleanly.
+
+[phases.setup]
+nixPkgs = ["python311"]
+
+[phases.install]
+cmds = [
+  "python -m venv /opt/venv",
+  "/opt/venv/bin/pip install --upgrade pip",
+  "/opt/venv/bin/pip install -r requirements.txt"
+]
+
+[start]
+cmd = "/opt/venv/bin/python -m backtest.paper.agent"

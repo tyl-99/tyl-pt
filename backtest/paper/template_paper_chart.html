@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="refresh" content="60">
+<title>__PAIR__ paper trading</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0e1117; color: #e8e8e8; }
+  .header { padding: 16px 24px; border-bottom: 1px solid #2a2e35; display: flex; align-items: baseline; gap: 16px; }
+  .header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  .header .meta { color: #8b95a5; font-size: 13px; }
+  .header .back { margin-left: auto; }
+  .header .back a { color: #4d9eff; text-decoration: none; font-size: 13px; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; background: #26a69a; border-radius: 50%; margin-right: 6px; animation: blink 2s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .stats { padding: 12px 24px; color: #c8d0db; font-size: 13px; }
+  .stats span { margin-right: 24px; }
+  .stats b { color: #fff; font-weight: 500; }
+  .pos { color: #26a69a; }
+  .neg { color: #ef5350; }
+  .dim { color: #8b95a5; }
+  .controls { padding: 0 24px 12px; display: flex; gap: 16px; align-items: center; font-size: 13px; color: #8b95a5; }
+  .controls label { cursor: pointer; user-select: none; }
+  .controls input[type=checkbox] { vertical-align: middle; }
+  .chart-wrap { padding: 0 24px 12px; position: relative; }
+  #chart { width: 100%; height: 78vh; }
+  #overlay { position: absolute; top: 0; left: 24px; z-index: 5; pointer-events: none; }
+  #tooltip {
+    position: absolute; pointer-events: none; background: #161b22; border: 1px solid #2a2e35;
+    border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #e8e8e8;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5); display: none; min-width: 200px; z-index: 10;
+  }
+  #tooltip .row { display: flex; justify-content: space-between; gap: 12px; line-height: 1.5; }
+  #tooltip .row .k { color: #8b95a5; }
+  .legend { padding: 8px 24px; color: #8b95a5; font-size: 12px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .legend .swatch { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 6px; border-radius: 2px; opacity: 0.6; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>__PAIR__</h1>
+  <div class="meta"><span class="live-dot"></span>paper trading · __GRANULARITY__ · run: __RUN_NAME__</div>
+  <div class="back"><a href="dashboard.html">&larr; back to dashboard</a></div>
+</div>
+
+<div class="stats">
+  <span>Trades: <b>__N_TRADES__</b></span>
+  <span>Wins: <b>__N_WINS__</b></span>
+  <span>Win rate: <b>__WIN_RATE__</b></span>
+  <span>P&amp;L: <b class="__PL_CLS__">__PL__</b></span>
+  <span>Open: <b>__N_OPEN__</b></span>
+  <span>Pending: <b>__N_PENDING__</b></span>
+</div>
+
+<div class="controls">
+  <label><input type="checkbox" id="show-paper-trades"> Show paper trades</label>
+  <span style="margin-left: auto; font-style: italic;">Hover any box for details</span>
+</div>
+
+<div class="chart-wrap" id="chart-wrap">
+  <div id="chart"></div>
+  <canvas id="overlay"></canvas>
+  <div id="tooltip"></div>
+</div>
+
+<div class="legend">
+  <span><span class="swatch" style="background:#26a69a"></span>Closed win (TP)</span>
+  <span><span class="swatch" style="background:#ef5350"></span>Closed loss (SL)</span>
+  <span><span class="swatch" style="background:#4d9eff"></span>Open position</span>
+  <span><span class="swatch" style="background:#f0b96d"></span>Pending order</span>
+  <span>&#9650; BUY entry &nbsp; &#9660; SELL entry</span>
+</div>
+
+<script>
+const CANDLES = __CANDLES_JSON__;
+const ITEMS   = __ITEMS_JSON__;  // closed trades + open positions + pending orders, unified
+
+const chartEl = document.getElementById('chart');
+const chart = LightweightCharts.createChart(chartEl, {
+  layout: { background: { color: '#0e1117' }, textColor: '#c8d0db' },
+  grid:   { vertLines: { color: '#1c2128' }, horzLines: { color: '#1c2128' } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2e35', minBarSpacing: 0.02 },
+  rightPriceScale: { borderColor: '#2a2e35' },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  autoSize: true,
+});
+
+const candleSeries = chart.addCandlestickSeries({
+  upColor: '#26a69a', downColor: '#ef5350',
+  wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+  borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+});
+candleSeries.setData(CANDLES);
+if (CANDLES.length > 0) {
+  const tail = Math.min(800, CANDLES.length);
+  chart.timeScale().setVisibleLogicalRange({
+    from: CANDLES.length - tail,
+    to:   CANDLES.length - 1,
+  });
+}
+
+// Entry arrows.
+function rebuildMarkers() {
+  if (!document.getElementById('show-paper-trades').checked) {
+    candleSeries.setMarkers([]); return;
+  }
+  const markers = [];
+  for (const it of ITEMS) {
+    const t = it.entry_time || it.signal_bar_time;
+    if (t == null) continue;
+    let color = '#4d9eff';
+    if (it.state === 'closed_win') color = '#26a69a';
+    else if (it.state === 'closed_loss') color = '#ef5350';
+    else if (it.state === 'pending') color = '#f0b96d';
+    markers.push({
+      time: t,
+      position: it.side === 'BUY' ? 'belowBar' : 'aboveBar',
+      color: color,
+      shape: it.side === 'BUY' ? 'arrowUp' : 'arrowDown',
+    });
+  }
+  markers.sort((a, b) => a.time - b.time);
+  candleSeries.setMarkers(markers);
+}
+
+// Box overlay (canvas).
+const overlayCanvas = document.getElementById('overlay');
+const tooltip = document.getElementById('tooltip');
+const ctx = overlayCanvas.getContext('2d');
+
+function resizeOverlay() {
+  const rect = chartEl.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  overlayCanvas.style.width  = rect.width + 'px';
+  overlayCanvas.style.height = rect.height + 'px';
+  overlayCanvas.width  = rect.width * dpr;
+  overlayCanvas.height = rect.height * dpr;
+  overlayCanvas.style.left = chartEl.offsetLeft + 'px';
+  overlayCanvas.style.top  = chartEl.offsetTop + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+let visibleBoxes = [];
+
+// Latest candle time = "now" for open positions that have no exit.
+const LATEST_TIME = CANDLES.length > 0 ? CANDLES[CANDLES.length - 1].time : null;
+
+function colorsFor(state) {
+  if (state === 'closed_win')  return ['rgba(38, 166, 154, 0.30)',  'rgba(38, 166, 154, 0.85)'];
+  if (state === 'closed_loss') return ['rgba(239, 83, 80, 0.30)',   'rgba(239, 83, 80, 0.85)'];
+  if (state === 'open')        return ['rgba(77, 158, 255, 0.25)',  'rgba(77, 158, 255, 0.85)'];
+  if (state === 'pending')     return ['rgba(240, 185, 109, 0.18)', 'rgba(240, 185, 109, 0.70)'];
+  return ['rgba(150,150,150,0.2)', 'rgba(150,150,150,0.7)'];
+}
+
+function drawBoxes() {
+  resizeOverlay();
+  ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  visibleBoxes = [];
+  if (!document.getElementById('show-paper-trades').checked) return;
+
+  const W = overlayCanvas.clientWidth;
+  const H = overlayCanvas.clientHeight;
+
+  for (const it of ITEMS) {
+    let t1, t2;
+    if (it.state === 'pending') {
+      t1 = it.signal_bar_time; t2 = it.expires_after_bar_time;
+    } else if (it.state === 'open') {
+      t1 = it.entry_time; t2 = LATEST_TIME;
+    } else {
+      t1 = it.entry_time; t2 = it.exit_time;
+    }
+    if (t1 == null || t2 == null) continue;
+
+    const x1 = chart.timeScale().timeToCoordinate(t1);
+    const x2 = chart.timeScale().timeToCoordinate(t2);
+    const yTop = candleSeries.priceToCoordinate(Math.max(it.stop_loss, it.take_profit));
+    const yBot = candleSeries.priceToCoordinate(Math.min(it.stop_loss, it.take_profit));
+    const yEntry = candleSeries.priceToCoordinate(it.entry_price);
+    if (x1 == null || x2 == null || yTop == null || yBot == null) continue;
+
+    const x = Math.min(x1, x2);
+    const w = Math.max(2, Math.abs(x2 - x1));
+    const y = yTop;
+    const h = Math.max(2, yBot - yTop);
+    if (x + w < 0 || x > W || y > H || y + h < 0) continue;
+
+    const [fill, stroke] = colorsFor(it.state);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = it.state === 'pending' ? 1 : 1.5;
+    if (it.state === 'pending') ctx.setLineDash([4, 3]);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.setLineDash([]);
+
+    if (yEntry != null) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, Math.round(yEntry) + 0.5);
+      ctx.lineTo(x + w, Math.round(yEntry) + 0.5);
+      ctx.stroke();
+    }
+
+    visibleBoxes.push({ x, y, w, h, item: it });
+  }
+}
+
+function fmt(x, d = 5) { return x == null ? '-' : Number(x).toFixed(d); }
+function fmtUsd(x) {
+  if (x == null) return '-';
+  const sign = x > 0 ? '+' : x < 0 ? '-' : '';
+  return sign + '$' + Math.abs(x).toFixed(2);
+}
+function showTooltip(it, clientX, clientY) {
+  const sideClass = it.side === 'BUY' ? 'pos' : 'neg';
+  let stateLabel = it.state;
+  let rows = [
+    '<div class="row"><span class="k">State</span><span>' + stateLabel.toUpperCase() + '</span></div>',
+    '<div class="row"><span class="k">Side</span><span class="' + sideClass + '">' + it.side + '</span></div>',
+    '<div class="row"><span class="k">Entry</span><span>' + fmt(it.entry_price) + '</span></div>',
+    '<div class="row"><span class="k">Stop</span><span>' + fmt(it.stop_loss) + '</span></div>',
+    '<div class="row"><span class="k">Target</span><span>' + fmt(it.take_profit) + '</span></div>',
+  ];
+  if (it.state === 'closed_win' || it.state === 'closed_loss') {
+    const exitClass = it.exit_reason === 'tp' ? 'pos' : 'neg';
+    rows.push('<div class="row"><span class="k">Exit</span><span class="' + exitClass + '">' +
+      fmt(it.exit_price) + ' (' + (it.exit_reason || '?').toUpperCase() + ')</span></div>');
+    if (it.dollar_pl != null) {
+      const plCls = it.dollar_pl >= 0 ? 'pos' : 'neg';
+      rows.push('<div class="row"><span class="k">P&amp;L</span><span class="' + plCls + '">' +
+        fmtUsd(it.dollar_pl) + '</span></div>');
+    }
+    if (it.r_multiple != null) {
+      const rCls = it.r_multiple >= 0 ? 'pos' : 'neg';
+      rows.push('<div class="row"><span class="k">R</span><span class="' + rCls + '">' +
+        it.r_multiple.toFixed(2) + '</span></div>');
+    }
+  } else if (it.state === 'open') {
+    rows.push('<div class="row"><span class="k">Lots</span><span>' + (it.lots || 0).toFixed(4) + '</span></div>');
+    if (it.unrealized_pl_usd != null) {
+      const uCls = it.unrealized_pl_usd >= 0 ? 'pos' : 'neg';
+      rows.push('<div class="row"><span class="k">Unrealized</span><span class="' + uCls + '">' +
+        fmtUsd(it.unrealized_pl_usd) + '</span></div>');
+    }
+  } else if (it.state === 'pending') {
+    rows.push('<div class="row"><span class="k">Order</span><span>' + (it.order_type || '?') + '</span></div>');
+    if (it.expires_after_bar_time_iso)
+      rows.push('<div class="row"><span class="k">Expires</span><span>' + it.expires_after_bar_time_iso.slice(0, 16) + '</span></div>');
+  }
+  tooltip.innerHTML = rows.join('');
+  const wrap = document.getElementById('chart-wrap').getBoundingClientRect();
+  const tw = 220;
+  let left = clientX - wrap.left + 12;
+  if (left + tw > wrap.width) left = clientX - wrap.left - tw - 12;
+  tooltip.style.left = left + 'px';
+  tooltip.style.top  = (clientY - wrap.top + 12) + 'px';
+  tooltip.style.display = 'block';
+}
+function hideTooltip() { tooltip.style.display = 'none'; }
+
+let _lastClientPos = { x: 0, y: 0 };
+chartEl.addEventListener('mousemove', (e) => { _lastClientPos = { x: e.clientX, y: e.clientY }; });
+
+chart.subscribeCrosshairMove((param) => {
+  if (!param || !param.point) { hideTooltip(); return; }
+  const mx = param.point.x;
+  const my = param.point.y;
+  for (let i = visibleBoxes.length - 1; i >= 0; i--) {
+    const b = visibleBoxes[i];
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      showTooltip(b.item, _lastClientPos.x, _lastClientPos.y);
+      return;
+    }
+  }
+  hideTooltip();
+});
+
+chart.timeScale().subscribeVisibleTimeRangeChange(drawBoxes);
+new ResizeObserver(drawBoxes).observe(chartEl);
+window.addEventListener('resize', drawBoxes);
+
+document.getElementById('show-paper-trades').addEventListener('change', () => {
+  rebuildMarkers(); drawBoxes();
+});
+
+rebuildMarkers();
+requestAnimationFrame(drawBoxes);
+setTimeout(drawBoxes, 100);
+setTimeout(drawBoxes, 500);
+</script>
+</body>
+</html>

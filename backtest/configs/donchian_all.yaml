@@ -1,0 +1,11 @@
+# Donchian channel breakout (turtle-style) on all 3 pairs.
+defaults:
+  strategy_type: donchian
+  channel_period: 20
+  risk_reward_ratio: 2.0
+  buffer_pips: 1.0
+  cooldown_bars: 5
+per_pair:
+  EUR_USD: {}
+  GBP_USD: {}
+  EUR_GBP: {}
