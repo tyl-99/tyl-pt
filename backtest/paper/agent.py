@@ -183,8 +183,9 @@ def main():
                               risk_pct=args.risk, expiration_bars=args.expiration_bars)
             dash = write_paper_dashboard(run_dir)
             n_events = len(result["events"])
-            logger.info("tick #%d done: equity=$%.2f open=%d pending=%d events=%d",
-                        result["tick"], result["equity"], result["open"], result["pending"], n_events)
+            logger.info("tick #%d done: equity=$%.2f open=%d pending=%d events=%d refresh=%s",
+                        result["tick"], result["equity"], result["open"], result["pending"],
+                        n_events, result["refresh"])
             for ev in result["events"]:
                 logger.info("  %s", ev)
         except Exception as e:

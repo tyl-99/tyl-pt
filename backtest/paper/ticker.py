@@ -288,8 +288,9 @@ def run_tick(state: PaperState, run_dir: Path, yaml_per_pair_params: Dict[str, D
         try:
             n = refresh_pair(pair)
             refresh_summary[pair] = n
+            logger.info("refresh %s: +%d new bars", pair, n)
         except Exception as e:
-            logger.error("refresh failed for %s: %s", pair, e)
+            logger.error("refresh failed for %s: %s", pair, e, exc_info=True)
             refresh_summary[pair] = -1
 
     # Load candles for each pair (use the rolling parquet).
@@ -297,9 +298,13 @@ def run_tick(state: PaperState, run_dir: Path, yaml_per_pair_params: Dict[str, D
     for pair in state.pairs:
         p = find_parquet_for_pair(pair)
         if p is None:
-            logger.error("no parquet for %s — skipping", pair)
+            logger.error("no parquet for %s — skipping (CANDLES_DIR exists? %s)",
+                         pair, find_parquet_for_pair.__globals__.get('CANDLES_DIR'))
             continue
-        pair_dfs[pair] = pd.read_parquet(p)
+        df = pd.read_parquet(p)
+        pair_dfs[pair] = df
+        logger.info("loaded %s: %d bars, last=%s", pair, len(df),
+                    str(df["timestamp"].iloc[-1]) if len(df) else "EMPTY")
 
     # Build the GBPUSD rate lookup if needed.
     gbpusd_lookup = build_gbpusd_lookup(pair_dfs["GBP_USD"]) if "GBP_USD" in pair_dfs else None
