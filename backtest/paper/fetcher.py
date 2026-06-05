@@ -90,6 +90,8 @@ def append_to_parquet(pair: str, new_bars: List[dict], granularity: str = "M30")
     """Append new bars to the local parquet, dedup by timestamp. Returns count appended."""
     if not new_bars:
         return 0
+    # Ensure candles dir exists — on Railway / fresh containers it won't.
+    CANDLES_DIR.mkdir(parents=True, exist_ok=True)
     new_df = pd.DataFrame(new_bars)
     existing_path = find_parquet_for_pair(pair, granularity)
     if existing_path is None:
